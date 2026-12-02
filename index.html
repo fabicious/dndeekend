@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DnDeekend</title>
+<meta name="theme-color" content="#03060d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Montserrat+Alternates:wght@100;200;300;400&family=Montserrat:wght@100;200;300;400;500&family=Tangerine:wght@400;700&display=swap">
+<style>
+  /* ==========  CONFIG (CSS)  ========== */
+  @property --fog   { syntax: "<number>"; inherits: true; initial-value: 1; }
+  @property --ink-t { syntax: "<number>"; inherits: true; initial-value: 1; }
+  :root {
+    transition: --fog 2.5s ease, --ink-t 2s ease;   /* sky, fog tint and ink colour glide between states */
+    --bg-image: url("universe.svg");   /* swap for your own image, e.g. url("universe.jpg") */
+    --accent:  #4692a5;                /* fabelstein.com accent  */
+    --dark:    #0d2f37;
+    --fog: 1;                          /* 1 = thick fog, 0 = clear sky (set by JS) */
+    --zoom: 40s;                       /* duration of one zoom cycle; speed-ups are done via playbackRate in JS */
+    --ink-t: 1;                        /* 1 = dark ink on fog, 0 = white ink on space (set by JS) */
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    /* the "air" behind everything: pale fog-grey when foggy, deep space-black when clear */
+    background: color-mix(in srgb, #aebdc2 calc(var(--ink-t) * 100%), #03060d);
+    color: #fff;
+    font-family: Montserrat, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  /* ---------- infinitely zooming universe (pure CSS, runs on the compositor) ---------- */
+  #space {
+    position: fixed; inset: 0; overflow: hidden;
+    opacity: calc(1 - var(--fog) * 0.8);
+  }
+  #space .layer {
+    position: absolute; inset: 0;
+    background: var(--bg-image) center / cover no-repeat;
+    transform-origin: 50% 50%;
+    opacity: 0;
+    will-change: transform, opacity;
+    animation: zoom var(--zoom) linear infinite, fade var(--zoom) linear infinite;
+  }
+  #space .layer:nth-child(2) { animation-delay: calc(var(--zoom) / -2); }
+  /* piecewise-linear approximation of an exponential zoom (constant perceived speed) */
+  @keyframes zoom {
+    0%   { transform: scale(1); }
+    25%  { transform: scale(1.414); }
+    50%  { transform: scale(2); }
+    75%  { transform: scale(2.828); }
+    100% { transform: scale(4); }
+  }
+  @keyframes fade { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* ---------- fog: two pre-baked textures that gently sway (no per-frame drawing) ---------- */
+  .fog {
+    position: fixed; z-index: 3; pointer-events: none;
+    inset: -15%; width: 130%; height: 130%;
+    will-change: transform;
+    transition: opacity 2.5s ease;
+  }
+  .fog.a { animation: swayA 80s ease-in-out infinite alternate; }
+  .fog.b { animation: swayB 110s ease-in-out infinite alternate; }
+  @keyframes swayA { from { transform: translate(-4%, -2%) scale(1);    } to { transform: translate(4%, 2%)  scale(1.08); } }
+  @keyframes swayB { from { transform: translate(3%, 3%)  scale(1.1) rotate(0deg); } to { transform: translate(-3%, -3%) scale(1) rotate(2deg); } }
+
+  /* ---------- content ---------- */
+  main {
+    position: fixed; inset: 0; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(0.25rem, 1.5vh, 1rem);
+    padding: 16px;
+    text-align: center;
+    --ink: color-mix(in srgb, var(--dark) calc(var(--ink-t) * 100%), #ffffff);
+    --halo: color-mix(in srgb, #ffffff calc(var(--ink-t) * 100%), var(--accent));
+    color: var(--ink);
+  }
+
+  /* one title at a time: slow zoom in, fade out, a pause, then it starts over */
+  .title { display: grid; place-items: center; position: relative; z-index: 1; }
+  .title span {
+    grid-area: 1 / 1;
+    font-family: Cinzel, serif;
+    font-weight: 500;
+    font-size: clamp(2rem, 10vw, 6.5rem);
+    line-height: 1;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    text-shadow: 0 0 24px var(--halo);
+    opacity: 0;
+    will-change: transform, opacity;
+    animation: tzoom 36s linear infinite;
+  }
+  @keyframes tzoom {
+    0%    { transform: scale(0.9);  opacity: 0; }
+    12%   { opacity: 1; }
+    25%   { transform: scale(1.09); }
+    60%   { opacity: 1; }
+    50%   { transform: scale(1.34); }
+    75%   { transform: scale(1.64); }
+    85%   { opacity: 0; }
+    100%  { transform: scale(2);    opacity: 0; }
+  }
+
+  .count {
+    display: flex; flex-direction: column; align-items: center;
+    position: relative; z-index: 3;
+    text-shadow: 0 0 14px var(--halo);
+  }
+  #days {
+    font-family: Cinzel, serif;     /* old-world roman capitals: fits the fantasy mood */
+    font-weight: 500;
+    font-size: clamp(4.5rem, 26vw, 12rem);
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+  #days, #label, #date { transition: opacity 0.6s ease; }
+  /* number and date collapse smoothly (instead of popping out) when a state doesn't show them */
+  #days { max-height: 14rem; transition: opacity 0.6s ease, max-height 1s ease; }
+  #date { max-height: 7rem;  transition: opacity 0.6s ease, max-height 1s ease, margin-top 1s ease; }
+  #days.gone, #date.gone { max-height: 0; opacity: 0 !important; }
+  #date.gone { margin-top: 0; }
+  #label {
+    font-weight: 300;
+    font-size: clamp(0.7rem, 2.6vw, 1rem);
+    text-transform: uppercase;
+    letter-spacing: clamp(5px, 1.6vw, 10px);
+    margin-right: calc(-1 * clamp(5px, 1.6vw, 10px));
+  }
+
+  #date {
+    position: relative; z-index: 3;
+    font-family: Tangerine, cursive;
+    font-weight: 700;
+    font-size: clamp(2rem, 8.5vw, 4.5rem);
+    line-height: 1.1;
+    margin-top: clamp(0.5rem, 3vh, 2rem);
+    text-shadow: 0 0 10px var(--halo);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fog, #space .layer, .title span { animation-play-state: paused; }
+  }
+</style>
+</head>
+<body>
+  <div id="space"><div class="layer"></div><div class="layer"></div></div>
+  <canvas id="fogA" class="fog a" width="256" height="256"></canvas>
+  <canvas id="fogB" class="fog b" width="256" height="256"></canvas>
+
+  <main>
+    <h1 class="title"><span>DnDeekend</span></h1>
+    <div class="count">
+      <div id="days">–</div>
+      <div id="label">Tage noch</div>
+    </div>
+    <div id="date"></div>
+  </main>
+
+<script>
+/* ==========  CONFIG (JS)  ========== */
+// DnDeekend dates (YYYY-MM-DD): first and last day of each event.
+// The page counts down to the next one, shows "now" during it, and "over" after the last one.
+const EVENTS = [
+  { start: "2027-03-12", end: "2027-03-14" },
+];
+// At this many days (or more) the fog is at full thickness.
+const FULL_FOG_DAYS = 90;
+// Locale for the date line.
+const LOCALE = "de-DE";
+// Tip: preview any date with ?date=2026-12-24 or any fog level with ?days=10
+// Cheats (just type them on the page, no input field needed; or use ?cheat=name):
+//   close -> 10 days to go    almost -> 1 day to go     ajani -> event is happening now     tefou -> event over, no new date
+//   reset  -> back to the real state
+
+/* ---------- state: what does the page show? ---------- */
+const params = new URLSearchParams(location.search);
+const parse = str => new Date(str + "T00:00:00");
+const getToday = () => {
+  const d = params.get("date") ? parse(params.get("date")) : new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+const events = EVENTS.map(e => ({ start: parse(e.start), end: parse(e.end || e.start) })).sort((a, b) => a.start - b.start);
+
+function realState() {
+  const today = getToday();
+  const active = events.find(e => e.start <= today && today <= e.end);
+  if (active) return { mode: "active", event: active };
+  const upcoming = events.find(e => e.start > today);
+  if (upcoming) return { mode: "countdown", event: upcoming, days: Math.round((upcoming.start - today) / 864e5) };
+  return { mode: "over" };
+}
+
+const cheats = {
+  close:  () => { const today = getToday(); const e = events.find(e => e.start >= today) || events[events.length - 1]; return { mode: "countdown", event: e, days: 10 }; },
+  almost: () => { const today = getToday(); const e = events.find(e => e.start >= today) || events[events.length - 1]; return { mode: "countdown", event: e, days: 1 }; },
+  ajani:  () => ({ mode: "active", event: events[events.length - 1] || { start: getToday(), end: getToday() } }),
+  tefou:  () => ({ mode: "over" }),
+  reset:  () => realState(),
+};
+
+const $days = document.getElementById("days");
+const $label = document.getElementById("label");
+const $date = document.getElementById("date");
+const root = document.documentElement.style;
+
+function formatDates(e) {
+  const o = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
+  if (e.start.getTime() === e.end.getTime()) return e.start.toLocaleDateString(LOCALE, o);
+  const short = { weekday: "short", day: "numeric", month: "long", year: "numeric" };
+  try { return new Intl.DateTimeFormat(LOCALE, short).formatRange(e.start, e.end); }
+  catch { return e.start.toLocaleDateString(LOCALE, short) + " – " + e.end.toLocaleDateString(LOCALE, short); }
+}
+
+/* Speed of the star zoom: ease the playback rate (log-scale) so speeding up / slowing down never jumps. */
+let warpRate = 1, warpRaf = 0;
+function setWarp(target) {
+  const from = warpRate, t0 = performance.now(), DUR = 3500;
+  cancelAnimationFrame(warpRaf);
+  const anims = () => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest("#space"));
+  const step = now => {
+    const k = Math.min((now - t0) / DUR, 1), e = k * k * (3 - 2 * k);
+    warpRate = from * Math.pow(target / from, e);
+    anims().forEach(a => { a.playbackRate = warpRate; });
+    if (k < 1) warpRaf = requestAnimationFrame(step);
+  };
+  warpRaf = requestAnimationFrame(step);
+}
+
+function render(st) {
+  let fog = 1;
+  $days.style.fontSize = "";
+  $days.classList.remove("gone"); $date.classList.remove("gone");
+  let warp = 1;
+  if (st.mode === "countdown") {
+    const d = params.has("days") && st.days === realState().days ? Math.max(0, parseInt(params.get("days"), 10) || 0) : st.days;
+    $days.textContent = d;
+    $label.textContent = d === 1 ? "Tag noch" : "Tage noch";
+    $date.textContent = formatDates(st.event);
+    // fog density 0..1 — eases so the last weeks clear up noticeably
+    fog = Math.pow(Math.min(d / FULL_FOG_DAYS, 1), 0.75);
+  } else if (st.mode === "active") {
+    // event is on: no number, no date, just the stars flying past at warp speed
+    $days.classList.add("gone"); $date.classList.add("gone");
+    $label.textContent = "das Abenteuer läuft";
+    warp = 40 / 2.4;   // stars fly ~17x faster
+    fog = 0;
+  } else {
+    $days.classList.add("gone");
+    $label.textContent = "das Abenteuer ist zu Ende";
+    $date.textContent = "das nächste Datum liegt noch im Nebel";
+    fog = 1;
+  }
+  setWarp(warp);
+  root.setProperty("--fog", fog.toFixed(3));
+  // ink flips from dark-on-fog to light-on-space fairly quickly, so it never sits at an unreadable grey
+  const inkT = Math.min(Math.max((fog - 0.28) / 0.14, 0), 1);
+  root.setProperty("--ink-t", (inkT * inkT * (3 - 2 * inkT)).toFixed(3));
+  return fog;
+}
+
+/* ---------- fog: bake two cloud textures ONCE, CSS then just moves them ---------- */
+function bakeFog(canvas, seed, d) {
+  const N = canvas.width, ctx = canvas.getContext("2d"), img = ctx.createImageData(N, N);
+  let s = seed >>> 0;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const OCT = 5, grids = [];
+  for (let o = 0; o < OCT; o++) {
+    const c = 3 * (1 << o) + 1, g = new Float32Array(c * c);
+    for (let i = 0; i < g.length; i++) g[i] = rnd();
+    grids.push({ c, g });
+  }
+  const sm = t => t * t * (3 - 2 * t);
+  const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  const lo = 0.62 - d * 0.55;
+  const maxA = (0.28 + 0.24 * d) * smooth(0, 0.05, d) * 255;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0, amp = 0.5, tot = 0;
+    for (let o = 0; o < OCT; o++) {
+      const { c, g } = grids[o], cells = c - 1;
+      const fx = (x / (N - 1)) * cells, fy = (y / (N - 1)) * cells;
+      const ix = Math.min(Math.floor(fx), cells - 1), iy = Math.min(Math.floor(fy), cells - 1);
+      const tx = sm(fx - ix), ty = sm(fy - iy);
+      const a = g[iy * c + ix], b = g[iy * c + ix + 1], e = g[(iy + 1) * c + ix], f = g[(iy + 1) * c + ix + 1];
+      v += amp * (a + (b - a) * tx + (e - a) * ty + (a - b - e + f) * tx * ty);
+      tot += amp; amp *= 0.5;
+    }
+    const n = v / tot;
+    // soften the edges of the square so the layer never shows a hard border
+    const ex = Math.min(x, N - 1 - x) / (N * 0.18), ey = Math.min(y, N - 1 - y) / (N * 0.18);
+    const edge = smooth(0, 1, Math.min(ex, ey, 1));
+    const a = smooth(lo, lo + 0.3, n) * maxA * edge;
+    const k = smooth(0.3, 0.75, n), p = (y * N + x) * 4;
+    img.data[p]     = 176 + 70 * k;
+    img.data[p + 1] = 198 + 52 * k;
+    img.data[p + 2] = 204 + 48 * k;
+    img.data[p + 3] = a;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+/* Fog crossfade: bake the new clouds into fresh canvases, fade them in while the old ones fade out.
+   All fog canvases share one clock (negative animation-delay) so the sway doesn't jump. */
+const fogSeeds = { fogA: 1337, fogB: 9001 };
+function swapFog(fog, instant) {
+  for (const id in fogSeeds) {
+    const old = document.getElementById(id);
+    const c = instant ? old : document.createElement("canvas");
+    if (!instant) { c.width = c.height = 256; c.className = "fog " + (id === "fogA" ? "a" : "b"); c.style.opacity = 0; old.removeAttribute("id"); c.id = id; }
+    c.style.animationDelay = -Math.round(document.timeline.currentTime || 0) + "ms";
+    bakeFog(c, fogSeeds[id], fog);
+    if (instant) continue;
+    old.after(c);
+    c.getBoundingClientRect();           // commit opacity 0 so the transition runs
+    c.style.opacity = 1;
+    old.style.opacity = 0;
+    setTimeout(() => old.remove(), 2700);
+  }
+}
+
+const textEls = [$days, $label, $date];
+let first = true, swapTimer = 0, cheatActive = false, shownKey = "";
+function show(st) {
+  const apply = () => { swapFog(render(st), first); first = false; textEls.forEach(e => e.style.opacity = ""); };
+  shownKey = st.mode + ":" + st.days;
+  if (first) return apply();
+  textEls.forEach(e => e.style.opacity = 0);   // text fades out, swaps, fades back in
+  clearTimeout(swapTimer);
+  swapTimer = setTimeout(apply, 600);
+}
+show(realState());
+
+// keep the real state current if the page stays open past midnight
+setInterval(() => {
+  if (cheatActive) return;
+  const st = realState();
+  if (st.mode + ":" + st.days !== shownKey) show(st);
+}, 60000);
+
+/* ---------- cheats: type a word anywhere on the page ---------- */
+let typed = "";
+function cheat(name) {
+  if (!cheats[name]) return false;
+  cheatActive = name !== "reset";
+  show(cheats[name]());
+  typed = "";
+  return true;
+}
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+  typed = (typed + e.key.toLowerCase()).slice(-12);
+  for (const name in cheats) if (typed.endsWith(name)) { cheat(name); break; }
+});
+if (params.get("cheat")) cheat(params.get("cheat").toLowerCase());
+</script>
+</body>
+</html>
