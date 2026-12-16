@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#03060d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Montserrat+Alternates:wght@100;200;300;400&family=Montserrat:wght@100;200;300;400;500&family=Tangerine:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Montserrat+Alternates:wght@100;200;300;400&family=Montserrat:wght@100;200;300;400;500;700&family=Tangerine:wght@400;700&display=swap">
 <style>
   /* ==========  CONFIG (CSS)  ========== */
   @property --fog   { syntax: "<number>"; inherits: true; initial-value: 1; }
@@ -149,7 +149,7 @@
   #days.gone, #date.gone { max-height: 0; opacity: 0 !important; }
   #date.gone { margin-top: 0; }
   #label {
-    font-weight: 300;
+    font-weight: 700;
     font-size: clamp(0.7rem, 2.6vw, 1rem);
     text-transform: uppercase;
     letter-spacing: clamp(5px, 1.6vw, 10px);
@@ -160,7 +160,8 @@
     position: relative; z-index: 3;
     font-family: Tangerine, cursive;
     font-weight: 700;
-    font-size: clamp(1.8rem, 7vw, 4.5rem);
+    -webkit-text-stroke: 0.02em currentColor; /* Tangerine stops at 700; the stroke adds extra weight */
+    font-size: clamp(2.1rem, 8vw, 5rem);
     max-width: 92vw;
     text-wrap: balance;
     line-height: 1.1;
